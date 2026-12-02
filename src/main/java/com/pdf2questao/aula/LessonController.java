@@ -22,10 +22,12 @@ public class LessonController {
 
     private final com.pdf2questao.flashcard.FlashcardService flashcardService;
     private final TodayFlowService flowService;
+    private final LessonActivityService activityService;
 
     public LessonController(LessonService lessonService, com.pdf2questao.study.StudyTaskService taskService,
                             com.pdf2questao.flashcard.FlashcardService flashcardService,
-                            TodayFlowService flowService) {
+                            TodayFlowService flowService, LessonActivityService activityService) {
+        this.activityService = activityService;
         this.flashcardService = flashcardService;
         this.flowService = flowService;
         this.lessonService = lessonService;
@@ -90,6 +92,11 @@ public class LessonController {
         model.addAttribute("contentHtml", SimpleMarkdown.toHtml(lesson.getContent()));
         LessonSlides.Parsed parsed = LessonSlides.parseAll(lesson.getContent());
         model.addAttribute("slides", parsed.slides());
+        // Aula ativa: pre-teste no slide 1 (antes de estudar) e recordacao guiada depois do ultimo slide de conteudo
+        // (antes do slide de fontes). Nao contam no desempenho.
+        model.addAttribute("pretest", activityService.pretest(id));
+        model.addAttribute("recall", activityService.recall(id));
+        model.addAttribute("recallAt", recallPosition(parsed.slides()));
         // Aula interativa: tabelas :::dados para o runner, ultima tentativa dos exercicios e se ha o que carregar.
         model.addAttribute("datasetsJson", toJson(parsed.datasets()));
         // Cobertura por conceito: quantas perguntas cobrem cada slide e o acerto nelas (o que reler antes da prova).
@@ -114,6 +121,13 @@ public class LessonController {
         model.addAttribute("next", nextStep);
         model.addAttribute("fila", session(lessonService.task(lesson.getTaskId()), nextStep));
         return "aula";
+    }
+
+    /** Indice do slide antes do qual entra a recordacao: o de fontes (ultimo), ou o fim da aula. */
+    static int recallPosition(java.util.List<LessonSlides.Slide> slides) {
+        int last = slides.size() - 1;
+        return last >= 0 && LessonDidactics.SOURCES.equalsIgnoreCase(slides.get(last).title().strip()) ? last
+                : slides.size();
     }
 
     private static String toJson(Object value) {
@@ -161,6 +175,35 @@ public class LessonController {
         }
         return lessonService.recordExercise(id, request.block(), Boolean.TRUE.equals(request.correct()),
                 request.hints() == null ? 0 : request.hints());
+    }
+
+    public record PretestRequest(Long questionId, String selected) {
+    }
+
+    public record RecallRequest(Long promptId, String answer, String rating) {
+    }
+
+    /** Resposta do pre-teste (fora do desempenho; vale so a primeira). */
+    @PostMapping("/aulas/{id}/preteste")
+    @ResponseBody
+    public LessonActivityService.PretestAnswer pretest(@PathVariable Long id, @RequestBody PretestRequest request) {
+        return activityService.answerPretest(id, request.questionId(), request.selected());
+    }
+
+    /** Resposta escrita da recordacao guiada: grava e devolve os pontos-chave para comparar. */
+    @PostMapping("/aulas/{id}/recordacao")
+    @ResponseBody
+    public Map<String, Object> recall(@PathVariable Long id, @RequestBody RecallRequest request) {
+        LessonRecallPrompt p = activityService.saveRecall(id, request.promptId(), request.answer());
+        return Map.of("promptId", p.getId(), "keyPoints", p.getKeyPoints());
+    }
+
+    /** Autoavaliacao da recordacao depois de comparar (completo, parcial, fraco). */
+    @PostMapping("/aulas/{id}/recordacao/avaliar")
+    @ResponseBody
+    public Map<String, Object> rateRecall(@PathVariable Long id, @RequestBody RecallRequest request) {
+        LessonRecallPrompt p = activityService.rateRecall(id, request.promptId(), request.rating());
+        return Map.of("promptId", p.getId(), "rating", p.getSelfRating());
     }
 
     public record FlashcardRequest(Long card, String rating) {

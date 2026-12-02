@@ -38,10 +38,13 @@ public class PriorityService {
     private final AttemptRepository attemptRepository;
     private final LessonService lessonService;
     private final Workspace workspace;
+    private final com.pdf2questao.simulado.review.EditalTopicRepository topicRepository;
 
     public PriorityService(ConcursoService concursoService, ConcursoHomeService homeService,
                            ScoringProfileService profileService, AttemptRepository attemptRepository,
-                           LessonService lessonService, Workspace workspace) {
+                           LessonService lessonService, Workspace workspace,
+                           com.pdf2questao.simulado.review.EditalTopicRepository topicRepository) {
+        this.topicRepository = topicRepository;
         this.concursoService = concursoService;
         this.homeService = homeService;
         this.profileService = profileService;
@@ -83,6 +86,51 @@ public class PriorityService {
         Double rate() {
             return total == 0 ? null : right / total;
         }
+    }
+
+    /** Peso de uma disciplina no edital: pontos dela (peso x questoes) e o total de pontos das provas objetivas. */
+    public record SubjectWeight(String disciplina, double pontos, double totalDaProva) {
+
+        public double share() {
+            return totalDaProva <= 0 ? 0 : pontos / totalDaProva;
+        }
+    }
+
+    /**
+     * O peso no edital da disciplina com nome livre ("Economia", "Dir. Adm."), ou vazio se o concurso nao tem perfil
+     * ou o nome nao bate com nenhuma disciplina (ex.: "DAX", que e parte de TI).
+     */
+    public java.util.Optional<SubjectWeight> weight(Long concursoId, String subject) {
+        return weight(concursoId, subject, null);
+    }
+
+    /**
+     * Idem; se o nome nao bate com nenhuma disciplina, procura nos topicos do edital as palavras do nome e do titulo
+     * da tarefa ("DAX", "PLN", "Scrum") e fica com a disciplina cujos topicos tem mais delas.
+     */
+    public java.util.Optional<SubjectWeight> weight(Long concursoId, String subject, String title) {
+        if (concursoId == null || subject == null) {
+            return java.util.Optional.empty();
+        }
+        Concurso concurso = concursoService.get(concursoId);
+        if (concurso.getScoringProfileId() == null) {
+            return java.util.Optional.empty();
+        }
+        return profileService.spec(concurso.getScoringProfileId()).flatMap(spec -> {
+            List<RuleSpec> rules = spec.groups().stream().flatMap(g -> g.rules().stream()).toList();
+            double total = rules.stream()
+                    .mapToDouble(r -> r.weight() * (r.questionCount() == null ? 0 : r.questionCount())).sum();
+            RuleSpec rule = match(subject, rules);
+            if (rule == null) {
+                Map<String, List<String>> topics = new LinkedHashMap<>();
+                topicRepository.findByScoringProfileIdOrderByPosition(concurso.getScoringProfileId())
+                        .forEach(t -> topics.computeIfAbsent(t.getSubject(), k -> new ArrayList<>()).add(t.getTopic()));
+                rule = byEditalTopics(subject + " " + (title == null ? "" : title), topics, rules);
+            }
+            return rule == null || rule.questionCount() == null ? java.util.Optional.empty()
+                    : java.util.Optional.of(new SubjectWeight(rule.subject(), rule.weight() * rule.questionCount(),
+                    total));
+        });
     }
 
     public Priorities priorities(Long concursoId) {
@@ -239,6 +287,49 @@ public class PriorityService {
             }
         }
         return found;
+    }
+
+    /** Palavras que nao identificam assunto num titulo de tarefa. */
+    private static final Set<String> TOPIC_STOP = Set.of("e", "de", "da", "do", "das", "dos", "a", "o", "as", "os",
+            "em", "no", "na", "nos", "nas", "com", "sem", "para", "por", "pela", "pelo", "um", "uma", "ou", "x",
+            "revisao", "questoes", "questao", "aula", "bloco", "fcc", "mistas", "basico", "nocoes", "objetiva",
+            "intensivo", "final", "finais", "geral", "rapida", "erros", "caderno", "bateria", "incluir", "ii", "iii",
+            "iv", "i");
+
+    /**
+     * Disciplina cujos topicos do edital mais contem as palavras do texto (nome + titulo da tarefa). Empate: a de
+     * mais pontos (aula mais completa e o erro mais barato). Nada em comum: nulo.
+     */
+    static RuleSpec byEditalTopics(String text, Map<String, List<String>> topicsBySubject, List<RuleSpec> rules) {
+        Set<String> wanted = new java.util.LinkedHashSet<>();
+        for (String w : ScoringCalculator.normalize(text).split("[^a-z0-9]+")) {
+            if (w.length() >= 2 && !TOPIC_STOP.contains(w) && !w.chars().allMatch(Character::isDigit)) {
+                wanted.add(w);
+            }
+        }
+        RuleSpec best = null;
+        int bestScore = 0;
+        for (var e : topicsBySubject.entrySet()) {
+            RuleSpec rule = match(e.getKey(), rules);
+            if (rule == null) {
+                continue;
+            }
+            Set<String> found = new java.util.HashSet<>();
+            for (String topic : e.getValue()) {
+                Set<String> topicWords = new java.util.HashSet<>(List.of(ScoringCalculator.normalize(topic).split("[^a-z0-9]+")));
+                wanted.stream().filter(topicWords::contains).forEach(found::add);
+            }
+            int score = found.size();
+            if (score > bestScore || score == bestScore && score > 0 && points(rule) > points(best)) {
+                best = rule;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private static double points(RuleSpec r) {
+        return r == null || r.questionCount() == null ? 0 : r.weight() * r.questionCount();
     }
 
     private static List<String> words(String normalized) {

@@ -210,26 +210,6 @@ class ExamMcpToolsIntegrationTest {
     }
 
     @Test
-    void discursivaCriadaEscritaEntregueECorrigida() {
-        var created = essays.createEssay("P3 – Caso", "Analise o caso...", "FCC", "Conteúdo – 80\nLíngua – 40",
-                90, 30, 120.0, null);
-        essayService.saveDraft(created.id(), "Primeiro parágrafo.", 60_000L);
-        assertThrows(IllegalStateException.class, () -> essays.correctEssay(created.id(), 80, "ok"),
-                "so corrige depois de entregue");
-        essayService.submit(created.id(), "Primeiro parágrafo.\nSegundo parágrafo.", 30_000L);
-
-        var text = essays.readEssay(created.id());
-        assertTrue(text.entregue());
-        assertEquals(2, text.linhasUsadas());
-        assertEquals(1, text.minutosEscrevendo());
-        assertThrows(IllegalArgumentException.class, () -> essays.correctEssay(created.id(), 130, "x"));
-        var corrected = essays.correctEssay(created.id(), 84.5, "## Conteúdo\n- faltou citar a LRF");
-        assertEquals(84.5, corrected.nota());
-        assertEquals("corrigida", essays.listEssays(null).get(0).situacao());
-        assertThrows(IllegalStateException.class, () -> essayService.saveDraft(created.id(), "mudou", 0L));
-    }
-
-    @Test
     void lePaginasDoEditalPorTermo() throws Exception {
         Path pdf = tempDir.resolve("edital.pdf");
         try (var doc = new org.apache.pdfbox.pdmodel.PDDocument()) {

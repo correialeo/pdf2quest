@@ -36,4 +36,28 @@ class PriorityServiceTest {
         assertNull(PriorityService.match("Revisão", rules));
         assertNull(PriorityService.match("FCC", rules));
     }
+
+    @Test
+    void nomeDeTrilhaCaiNaDisciplinaPelosTopicosDoEdital() {
+        List<RuleSpec> sefaz = List.of(new RuleSpec("Ciência de Dados e TI", Set.of(), 3, 40),
+                new RuleSpec("Fluência de Dados", Set.of(), 2, 8),
+                new RuleSpec("Adm. Geral/Pública/Auditoria", Set.of(), 1, 8),
+                new RuleSpec("Português", Set.of(), 1, 10));
+        java.util.Map<String, List<String>> topicos = new java.util.LinkedHashMap<>();
+        topicos.put("Ciência de Dados e TI", List.of("Scrum Guide 2020", "Kanban", "Redes neurais, PLN, Deep Learning, LLMs",
+                "Power BI: Power Query, M, modelagem, DAX, relacionamentos", "DAX: contextos e inteligência de tempo"));
+        topicos.put("Fluência de Dados", List.of("ML, Deep Learning, IA e PLN", "LGPD"));
+        topicos.put("Adm. Geral/Pública/Auditoria", List.of("Gestão por processos (BPM)", "Gestão de projetos (PMBOK, Scrum, Kanban)",
+                "Gestão estratégica de pessoas"));
+        topicos.put("Português", List.of("Intertextualidade e figuras de linguagem"));
+
+        assertEquals("Ciência de Dados e TI", PriorityService.byEditalTopics(
+                "DAX DAX I: medidas × colunas calculadas, CALCULATE e transição de contexto", topicos, sefaz).subject());
+        assertEquals("Ciência de Dados e TI", PriorityService.byEditalTopics(
+                "Power Query e linguagem M Power Query e linguagem M: tipos de dados", topicos, sefaz).subject());
+        // PLN e Deep learning estão nos dois: empate fica com a de mais pontos.
+        assertEquals("Ciência de Dados e TI", PriorityService.byEditalTopics("PLN PLN: tokenização", topicos, sefaz)
+                .subject());
+        assertNull(PriorityService.byEditalTopics("Simulado completo 1 – P1", topicos, sefaz));
+    }
 }

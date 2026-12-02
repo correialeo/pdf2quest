@@ -50,6 +50,7 @@ public class LessonService {
     private final com.pdf2questao.flashcard.FlashcardRepository flashcardRepository;
     private final com.pdf2questao.flashcard.FlashcardRatingRepository flashcardRatingRepository;
     private final com.pdf2questao.question.BancaReferences references;
+    private final com.pdf2questao.discursiva.EssayRepository essayRepository;
 
     public LessonService(LessonRepository lessonRepository, QuizRepository quizRepository,
                          QuizQuestionRepository questionRepository, QuizAttemptRepository attemptRepository,
@@ -58,8 +59,10 @@ public class LessonService {
                          LessonBlockValidator blockValidator, SourceExcerptRepository excerptRepository,
                          com.pdf2questao.flashcard.FlashcardRepository flashcardRepository,
                          com.pdf2questao.flashcard.FlashcardRatingRepository flashcardRatingRepository,
-                         com.pdf2questao.question.BancaReferences references) {
+                         com.pdf2questao.question.BancaReferences references,
+                         com.pdf2questao.discursiva.EssayRepository essayRepository) {
         this.references = references;
+        this.essayRepository = essayRepository;
         this.flashcardRepository = flashcardRepository;
         this.flashcardRatingRepository = flashcardRatingRepository;
         this.blockValidator = blockValidator;
@@ -134,9 +137,11 @@ public class LessonService {
                     + "(nível prova, com estiloDaBanca e referencias). Recebido: " + slides + " slides e " + questions
                     + " questões. Se a ferramenta não tem o campo perguntasDaAula, reconecte o servidor MCP (/mcp).");
         }
+        // "Como a FCC cobra" analisa as questoes reais, nao ensina conceito: dispensa {#id}, como no LessonDidactics.
         List<String> untagged = LessonSlides.parse(content).stream()
-                .filter(s -> !LessonDidactics.auxiliary(s.title()) && s.concept() == null).map(LessonSlides.Slide::title)
-                .toList();
+                .filter(s -> !LessonDidactics.auxiliary(s.title()) && !LessonDidactics.bancaSlide(s.title())
+                        && s.concept() == null)
+                .map(LessonSlides.Slide::title).toList();
         if (!untagged.isEmpty()) {
             throw new IllegalArgumentException("Todo slide declara o conceito que ensina, no fim do título: "
                     + "\"=== Título {#id-do-conceito}\" (minúsculas, números e hífen; caixas também aceitam "
@@ -458,7 +463,17 @@ public class LessonService {
             out.computeIfAbsent(quiz.getTaskId(), k -> new ArrayList<>())
                     .add(new Linked("Quiz", quiz.getId(), quiz.getTitle(), progress, r.concluido(), "/quizzes/" + quiz.getId()));
         }
+        for (var essay : essayRepository.findByTaskIdInOrderByCreatedAt(taskIds)) {
+            String progress = essay.isCorrected() ? "corrigida: " + fmt(essay.getScore()) + "/" + fmt(essay.getMaxScore())
+                    : "a fazer no caderno";
+            out.computeIfAbsent(essay.getTaskId(), k -> new ArrayList<>()).add(new Linked("Discursiva", essay.getId(),
+                    essay.getTitle(), progress, essay.isCorrected(), "/discursivas/" + essay.getId()));
+        }
         return out;
+    }
+
+    private static String fmt(Double d) {
+        return d == null ? "?" : d % 1 == 0 ? String.valueOf(d.longValue()) : String.valueOf(d);
     }
 
     public List<Linked> forTask(Long taskId) {

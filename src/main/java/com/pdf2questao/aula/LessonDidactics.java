@@ -66,14 +66,54 @@ public final class LessonDidactics {
 
     /** Recusa a aula com todos os problemas de uma vez (para corrigir numa reescrita so). */
     public static void check(String content, String editalTopic, List<EditalItem> coverage, List<Term> glossary) {
+        check(content, editalTopic, coverage, glossary, null);
+    }
+
+    /** Idem, no formato da tarefa (aula objetiva ou completa, teto de caracteres); nulo = completa sem teto. */
+    public static void check(String content, String editalTopic, List<EditalItem> coverage, List<Term> glossary,
+                             LessonFormat format) {
+        boolean objective = format != null && format.objective();
         List<String> problems = new ArrayList<>();
+        problems.addAll(formatProblems(content, format));
         problems.addAll(coverageProblems(content, editalTopic, coverage));
-        problems.addAll(slideProblems(content));
+        problems.addAll(slideProblems(content, objective ? LessonFormat.OBJECTIVE_MIN_PROSE : MIN_PROSE));
         problems.addAll(acronymProblems(content, glossary));
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException("A aula ainda não está didática o bastante para quem não é da área "
                     + "(o aluno não pode precisar de outra fonte para entender):\n- " + String.join("\n- ", problems));
         }
+    }
+
+    // ---- (0) formato da tarefa
+
+    private static final Pattern BANCA_SLIDE = Pattern.compile("(?i)^como\\s+(a|o)\\s+.{2,40}\\s+cobra\\b.*");
+
+    /** Slide de abertura da aula objetiva: como a banca cobra o topico. */
+    static boolean bancaSlide(String title) {
+        return title != null && BANCA_SLIDE.matcher(title.strip()).matches();
+    }
+
+    static List<String> formatProblems(String content, LessonFormat format) {
+        List<String> out = new ArrayList<>();
+        if (format == null) {
+            return out;
+        }
+        int size = content == null ? 0 : content.length();
+        if (format.maxCaracteres() != null && size > format.maxCaracteres()) {
+            out.add("A aula tem " + size + " caracteres e o teto desta tarefa é " + format.maxCaracteres() + " ("
+                    + format.motivo() + "). Corte o que a banca não cobra, junte itens pouco cobrados num slide de "
+                    + "\"Pontos rápidos\" e deixe o resto para outra tarefa; não encurte a explicação do que mais cai.");
+        }
+        if (format.objective()) {
+            List<LessonSlides.Slide> slides = LessonSlides.parse(content == null ? "" : content).stream()
+                    .filter(s -> !auxiliary(s.title())).toList();
+            if (slides.isEmpty() || !bancaSlide(slides.get(0).title())) {
+                out.add("Aula objetiva (" + format.motivo() + "): o primeiro slide é \"=== Como a FCC cobra\" (ou o "
+                        + "nome da banca), feito das questões reais lidas: o que mais cai e o que menos cai no tópico, "
+                        + "o formato do enunciado, as armadilhas que se repetem e o que nunca caiu.");
+            }
+        }
+        return out;
     }
 
     // ---- (1) edital
@@ -137,9 +177,14 @@ public final class LessonDidactics {
     // ---- (2) explicacao em cada slide
 
     static List<String> slideProblems(String content) {
+        return slideProblems(content, MIN_PROSE);
+    }
+
+    static List<String> slideProblems(String content, int minProse) {
         List<String> out = new ArrayList<>();
         for (LessonSlides.Slide s : LessonSlides.parse(content)) {
-            if (auxiliary(s.title()) || recap(s.title()) || s.concept() == null) {
+            // "Como a FCC cobra" e analise das questoes reais, nao ensina conceito: dispensa caixa simples e texto.
+            if (auxiliary(s.title()) || recap(s.title()) || bancaSlide(s.title()) || s.concept() == null) {
                 continue;
             }
             if (!SIMPLE_BOX.matcher(s.source()).find()) {
@@ -148,8 +193,8 @@ public final class LessonDidactics {
                         + "ou situação do dia a dia e o que muda na prática, sem jargão.");
             }
             int prose = prose(s.source());
-            if (prose < MIN_PROSE) {
-                out.add("Slide \"" + s.title() + "\": só " + prose + " caracteres de explicação (mínimo " + MIN_PROSE
+            if (prose < minProse) {
+                out.add("Slide \"" + s.title() + "\": só " + prose + " caracteres de explicação (mínimo " + minProse
                         + ", fora tabelas e código). Explique em texto corrido: o que é, por que existe, como funciona "
                         + "passo a passo e como se lê o exemplo; tópicos soltos e tabela não ensinam sozinhos. Se o "
                         + "assunto ficar grande, divida em dois slides em vez de resumir.");

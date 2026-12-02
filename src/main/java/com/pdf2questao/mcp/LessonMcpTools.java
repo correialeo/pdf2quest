@@ -38,6 +38,8 @@ public class LessonMcpTools {
     private static final int MAX_EXCERPT_SHOWN = 2500;
 
     private final String baseUrl;
+    private final com.pdf2questao.aula.LessonFormatService formatService;
+    private final com.pdf2questao.aula.LessonActivityService activityService;
 
     private final com.pdf2questao.flashcard.FlashcardService flashcardService;
     private final com.pdf2questao.study.SpacedRepetitionService spacedRepetition;
@@ -45,7 +47,11 @@ public class LessonMcpTools {
     public LessonMcpTools(LessonService lessonService, McpConcurso mcpConcurso,
                           com.pdf2questao.flashcard.FlashcardService flashcardService,
                           com.pdf2questao.study.SpacedRepetitionService spacedRepetition,
+                          com.pdf2questao.aula.LessonFormatService formatService,
+                          com.pdf2questao.aula.LessonActivityService activityService,
                           @Value("${server.port:8080}") int port) {
+        this.activityService = activityService;
+        this.formatService = formatService;
         this.spacedRepetition = spacedRepetition;
         this.flashcardService = flashcardService;
         this.mcpConcurso = mcpConcurso;
@@ -71,6 +77,12 @@ public class LessonMcpTools {
                 tópico no conteúdo programático do edital (estrutura_do_edital / ler_edital) e diga ao usuário, em \\
                 3 a 5 linhas, o plano do dia e por quê; se prioridades apontar algo mais rentável que a tarefa do dia, \\
                 mostre a sugestão e deixe o usuário decidir (não mude o cronograma sozinho).
+
+                FORMATO. Cada tarefa de tarefas_de_hoje traz formatoAula (objetiva ou completa, teto de \\
+                caracteres e comoEscrever), calculado pelos minutos do bloco e pelo peso da disciplina no edital. \\
+                Siga-o: aula objetiva é engenharia reversa da banca (abre com "=== Como a FCC cobra", ensina só o \\
+                que as questões reais cobram, slides curtos, quiz de 5 ou 6 perguntas); a completa segue a DIDÁTICA \\
+                abaixo. As duas cabem no teto: aula maior que o bloco é recusada.
 
                 2. AULA. Antes de escrever, leia o item do edital (ler_edital), pesquise na web fontes atuais do \\
                 tópico (norma vigente, súmulas, temas e jurisprudência, autores e conceitos; prefira fontes \\
@@ -98,8 +110,8 @@ public class LessonMcpTools {
                 texto corrido (o que é, por quê, como funciona passo a passo), o exemplo com a leitura linha a \\
                 linha, e só então regra, exceção e pegadinha. Todo termo técnico e toda sigla explicados na \\
                 primeira vez (ou em glossario); pré-requisito que ele pode não ter, explicado em 2 ou 3 frases. \\
-                Prefira mais slides a slides resumidos. Faça o TESTE DO LEIGO antes de gravar (descrição de \\
-                criar_aula).
+                Dentro do teto do formatoAula, prefira mais slides a slides resumidos. Faça o TESTE DO LEIGO antes de \\
+                gravar (descrição de criar_aula).
                 COLETA DA FONTE EM TEXTO LITERAL (antes de escrever). O WebFetch devolve um RESUMO da página, não o \\
                 texto: não escreva a aula a partir dele. Para cada fonte: baixe com Bash (curl -sL URL > f.html; PDF: \\
                 curl -sLo f.pdf URL && pdftotext -layout f.pdf f.txt), leia o arquivo em partes (várias páginas e \\
@@ -112,11 +124,17 @@ public class LessonMcpTools {
                 analogia e o passo a passo são seus, com suas palavras (aula não é paráfrase de trecho). Nunca \\
                 escreva da memória o que a fonte deveria dizer, nem leve isso para o quiz.
 
+                AULA ATIVA (obrigatória em toda aula). Em criar_aula envie 'preTeste' (5 questões no estilo da \\
+                banca, diferentes das de fixação, que o usuário responde no slide 1 antes de estudar) e \\
+                'recordacao' (3 a 5 perguntas abertas para responder de memória no fim: explicar o porquê, comparar \\
+                conceitos que a banca confunde, aplicar a um caso novo, achar o erro de uma alternativa típica; com \\
+                pontosChave). Nenhum dos dois conta no desempenho. Aula antiga sem eles: completar_aula_ativa.
+
                 FLASHCARDS. Logo depois de criar a aula, crie os cartões dela com criar_flashcards (um ou mais \\
                 por conceito; eles voltam nas revisões, antes das questões).
 
                 3. QUIZ. Veja erros_quiz_anteriores do assunto e, com criar_quiz (aulaId da aula; o quiz herda a tarefa), crie de 6 a 10 \
-                perguntas baseadas no que a aula ensinou (não em outra \\
+                perguntas (5 ou 6 na aula objetiva) baseadas no que a aula ensinou (não em outra \\
                 coisa: cada uma com 'conceitos' = o {#id} do slide que cobra; veja cobertura_aula e prefira os \\
                 conceitos ainda sem pergunta; o que for além da aula só com ampliacao=true), no nível da prova (nivel "prova"): siga os passos 3 a 5 do prompt novo_quiz (questões \\
                 reais da banca lidas como modelo, estiloDaBanca, referencias e o teste do chute), com 4 ou 5 \\
@@ -125,8 +143,10 @@ public class LessonMcpTools {
                 Passe o link da aula ao usuário e peça para ele estudar e responder no sistema. Não mostre as \\
                 respostas na conversa.
 
-                4. DEPOIS DO QUIZ (quando o usuário avisar). Leia resultado_quiz (sem id = o mais recente). Explique os erros em poucas \\
-                linhas. Se ele errou um tópico, agende um reforço com criar_tarefa (em 1 a 2 dias, descrição com \\
+                4. DEPOIS DO QUIZ (quando o usuário avisar). Leia resultado_quiz (sem id = o mais recente) e \\
+                resultado_aula_ativa da aula (pré-teste e recordação). Explique os erros em poucas linhas; na \\
+                recordação, compare cada resposta escrita com os pontos-chave e diga o que faltou (as marcadas \\
+                parcial/fraco viram flashcards com criar_flashcards). Se ele errou um tópico, agende um reforço com criar_tarefa (em 1 a 2 dias, descrição com \\
                 o que confundiu) e confirme com ele. Conclua a tarefa do cronograma com concluir_tarefa (minutos \\
                 informados por ele), registre o resumo com anexar_ao_resumo_do_dia e, se houver revisões do dia, \\
                 faça-as pelo prompt revisao_do_dia (quiz difícil, sem repetir pergunta) e marcar_revisao. Termine \\
@@ -139,7 +159,12 @@ public class LessonMcpTools {
     }
 
     public record LessonCreated(Long aulaId, String titulo, String concurso, int slides, int questoesDeFixacao,
-                                String link) {
+                                String link, int questoesPreTeste, int perguntasRecordacao) {
+
+        public LessonCreated(Long aulaId, String titulo, String concurso, int slides, int questoesDeFixacao,
+                             String link) {
+            this(aulaId, titulo, concurso, slides, questoesDeFixacao, link, 0, 0);
+        }
     }
 
     private static final String SLIDES_HELP = "Aula em SLIDES (obrigatório: ao menos 2 slides e 3 questões de "
@@ -163,7 +188,12 @@ public class LessonMcpTools {
             + "o aluno pode não ter (ex.: débito e crédito, derivada, o que é empenho) ganha 2 ou 3 frases antes de "
             + "ser usado. COMPLETO: se o título do slide ou o edital fala em X, o slide explica X (não só cita); "
             + "'coberturaEdital' liga cada item do tópico do edital ao slide que o ensina, e item sem slide é "
-            + "recusado. Assunto grande = mais slides, nunca explicação encurtada. FIDELIDADE x EXPLICAÇÃO: o que a "
+            + "recusado. Assunto grande = mais slides, nunca explicação encurtada, dentro do teto de caracteres do "
+            + "formato da tarefa (formatoAula em tarefas_de_hoje); o que não cabe fica para outra tarefa. FORMATO "
+            + "OBJETIVO (bloco curto ou disciplina de pouco peso; o sistema confere): o primeiro slide é \"=== Como a "
+            + "FCC cobra\" (ou o nome da banca), feito das questões reais lidas, e os slides de conteúdo pedem "
+            + com.pdf2questao.aula.LessonFormat.OBJECTIVE_MIN_PROSE + " caracteres de texto corrido em vez de "
+            + com.pdf2questao.aula.LessonDidactics.MIN_PROSE + ". FIDELIDADE x EXPLICAÇÃO: o que a "
             + "norma ou a fonte DIZ (regra, prazo, percentual, redação) vem do trecho literal; a explicação, a "
             + "analogia, o passo a passo e o pré-requisito são trabalho seu, com suas palavras: não escreva a aula "
             + "como paráfrase dos trechos. TESTE DO LEIGO antes de gravar: releia cada slide como quem nunca viu o "
@@ -253,10 +283,82 @@ public class LessonMcpTools {
             @McpToolParam(description = "Ids dos trechos LITERAIS gravados com registrar_trecho (mínimo 1): todo "
                     + "artigo citado na aula precisa estar num deles (ou em naoConfirmado).") List<Long> trechos,
             @McpToolParam(description = COVERAGE_PARAM) List<EditalItem> coberturaEdital,
-            @McpToolParam(description = GLOSSARY_PARAM, required = false) List<Term> glossario) {
+            @McpToolParam(description = GLOSSARY_PARAM, required = false) List<Term> glossario,
+            @McpToolParam(description = PRETEST_PARAM) List<PretestQuestion> preTeste,
+            @McpToolParam(description = RECALL_PARAM) List<RecallQuestion> recordacao) {
         return createLesson(titulo, disciplina, topicoEdital, conteudo, fontes, tarefaId, concurso, naoConfirmado,
                 tentativas, perguntasDaAula, estiloDaBanca, referencias, formato, trechos, true,
-                new Didactics(coberturaEdital, glossario));
+                new Didactics(coberturaEdital, glossario), new Active(preTeste, recordacao, true));
+    }
+
+    /** Sem pre-teste nem recordacao (chamadas antigas e testes): a aula ativa nao e exigida. */
+    public LessonCreated createLesson(String titulo, String disciplina, String topicoEdital, String conteudo,
+                                      String fontes, Long tarefaId, String concurso, String naoConfirmado,
+                                      String tentativas, List<QuizItem> perguntasDaAula, String estiloDaBanca,
+                                      String referencias, String formato, List<Long> trechos,
+                                      List<EditalItem> coberturaEdital, List<Term> glossario) {
+        return createLesson(titulo, disciplina, topicoEdital, conteudo, fontes, tarefaId, concurso, naoConfirmado,
+                tentativas, perguntasDaAula, estiloDaBanca, referencias, formato, trechos, true,
+                new Didactics(coberturaEdital, glossario), null);
+    }
+
+    static final String PRETEST_PARAM = "Obrigatório. PRÉ-TESTE: exatamente 5 questões no estilo da banca sobre os "
+            + "conceitos centrais da aula, respondidas no slide 1 ANTES de estudar (o sistema cria o slide; não "
+            + "escreva no conteúdo). Errar antes de aprender melhora a retenção da explicação que vem depois "
+            + "(efeito do pré-teste). Mesmo nível e formato da prova (5 alternativas na FCC), cada alternativa com a "
+            + "explicação; 'modelo' = id da questão real de exemplos_da_banca que ela segue. DIFERENTES das questões "
+            + "de fixação (o sistema recusa a repetida) e respondíveis depois só com a aula. Não contam no "
+            + "desempenho, no caderno de erros nem nas revisões.";
+    static final String RECALL_PARAM = "Obrigatório. RECORDAÇÃO GUIADA: de 3 a 5 perguntas abertas que o usuário "
+            + "responde por escrito, de memória, depois do último slide (o sistema cria o slide). Perguntas que obrigam "
+            + "a PENSAR, não a repetir uma definição: explicar o porquê de uma regra, comparar dois conceitos que a "
+            + "banca confunde, aplicar a regra a um caso novo e curto, dizer o que torna errada uma alternativa típica "
+            + "da banca. Cubra os conceitos que mais caem. 'pontosChave' é o que uma boa resposta precisa conter "
+            + "(em tópicos curtos, com o dado exato da norma quando houver): só aparece depois que ele responde, "
+            + "para comparar e se autoavaliar.";
+
+    public record PretestQuestion(
+            @McpToolParam(description = "Enunciado (aceita ⟦u⟧, ⟦b⟧ e ⟦i⟧ como nas questões de quiz).") String enunciado,
+            @McpToolParam(description = "Alternativas na ordem A, B, C... (FCC: 5), cada uma com a explicação.")
+            List<QuizAlternative> alternativas,
+            @McpToolParam(description = "Letra correta.") String correta,
+            @McpToolParam(description = "Id da questão REAL da banca (exemplos_da_banca) seguida como modelo.",
+                    required = false) Long modelo) {
+
+        com.pdf2questao.aula.LessonActivityService.NewPretest toNew() {
+            return new com.pdf2questao.aula.LessonActivityService.NewPretest(enunciado, alternativas == null ? null
+                    : alternativas.stream().map(a -> a == null ? null
+                    : new com.pdf2questao.aula.QuizQuestion.Alternative(null, a.texto(), a.explicacao())).toList(),
+                    correta, modelo);
+        }
+    }
+
+    public record RecallQuestion(
+            @McpToolParam(description = "Pergunta aberta (explicar, comparar, aplicar a um caso, justificar).")
+            String pergunta,
+            @McpToolParam(description = "O que a boa resposta precisa conter, em tópicos curtos (mostrado só depois "
+                    + "que o usuário responde).") String pontosChave) {
+    }
+
+    /** Pre-teste e recordacao enviados; required = exige os dois (criar_aula pelo MCP). */
+    private record Active(List<PretestQuestion> preTeste, List<RecallQuestion> recordacao, boolean required) {
+
+        List<com.pdf2questao.aula.LessonActivityService.NewPretest> pretest() {
+            return preTeste == null ? null : preTeste.stream().map(q -> q == null ? null : q.toNew()).toList();
+        }
+
+        List<com.pdf2questao.aula.LessonActivityService.NewRecall> recall() {
+            return recordacao == null ? null : recordacao.stream().map(r -> r == null ? null
+                    : new com.pdf2questao.aula.LessonActivityService.NewRecall(r.pergunta(), r.pontosChave())).toList();
+        }
+
+        void requireBoth() {
+            if (required && (preTeste == null || preTeste.isEmpty() || recordacao == null || recordacao.isEmpty())) {
+                throw new IllegalArgumentException("Toda aula tem 'preTeste' (5 questões no estilo da banca, "
+                        + "respondidas antes de estudar) e 'recordacao' (3 a 5 perguntas abertas para responder de "
+                        + "memória no fim). Veja a descrição dos dois parâmetros.");
+            }
+        }
     }
 
     private static final String COVERAGE_PARAM = "Obrigatório. O tópico do edital quebrado em itens (com as palavras "
@@ -298,7 +400,7 @@ public class LessonMcpTools {
                                       String tentativas, List<QuizItem> perguntasDaAula, String estiloDaBanca,
                                       String referencias, String formato, List<Long> trechos) {
         return createLesson(titulo, disciplina, topicoEdital, conteudo, fontes, tarefaId, concurso, naoConfirmado,
-                tentativas, perguntasDaAula, estiloDaBanca, referencias, formato, trechos, true, null);
+                tentativas, perguntasDaAula, estiloDaBanca, referencias, formato, trechos, true, null, null);
     }
 
     /** Sem trechos (chamadas antigas e testes): so confere os artigos citados. */
@@ -307,33 +409,57 @@ public class LessonMcpTools {
                                       String tentativas, List<QuizItem> perguntasDaAula, String estiloDaBanca,
                                       String referencias, String formato) {
         return createLesson(titulo, disciplina, topicoEdital, conteudo, fontes, tarefaId, concurso, naoConfirmado,
-                tentativas, perguntasDaAula, estiloDaBanca, referencias, formato, null, false, null);
+                tentativas, perguntasDaAula, estiloDaBanca, referencias, formato, null, false, null, null);
     }
 
     private LessonCreated createLesson(String titulo, String disciplina, String topicoEdital, String conteudo,
                                        String fontes, Long tarefaId, String concurso, String naoConfirmado,
                                        String tentativas, List<QuizItem> perguntasDaAula, String estiloDaBanca,
                                        String referencias, String formato, List<Long> trechos, boolean requireExcerpts,
-                                       Didactics didactics) {
+                                       Didactics didactics, Active active) {
         List<com.pdf2questao.aula.SourceExcerpt> excerpts = checkExcerpts(conteudo, trechos, naoConfirmado,
                 requireExcerpts);
-        String content = withSources(didactic(conteudo, topicoEdital, didactics), fontes, naoConfirmado, tentativas,
-                excerpts);
+        String content = withSources(didactic(conteudo, topicoEdital, didactics, formatService.forTask(tarefaId)),
+                fontes, naoConfirmado, tentativas, excerpts);
+        checkActive(active, perguntasDaAula);
         Lesson lesson = mcpConcurso.in(concurso, () -> lessonService.createWithFixation(titulo, disciplina,
                 topicoEdital, content, tarefaId, toNew(perguntasDaAula), formato, estiloDaBanca, referencias));
         lessonService.linkExcerpts(lesson.getId(), trechos);
+        saveActive(lesson.getId(), active);
         return lessonCreated(lesson);
+    }
+
+    /** Confere pre-teste e recordacao ANTES de gravar a aula (contra as questoes de fixacao enviadas). */
+    private void checkActive(Active active, List<QuizItem> perguntasDaAula) {
+        if (active == null) {
+            return;
+        }
+        active.requireBoth();
+        List<com.pdf2questao.aula.LessonActivityService.QuestionText> fixation = perguntasDaAula == null ? List.of()
+                : perguntasDaAula.stream().filter(java.util.Objects::nonNull)
+                .map(q -> new com.pdf2questao.aula.LessonActivityService.QuestionText(q.enunciado(),
+                        q.alternativas() == null ? List.of() : q.alternativas().stream()
+                                .filter(java.util.Objects::nonNull).map(QuizAlternative::texto).toList())).toList();
+        activityService.check(active.pretest(), active.recall(), fixation);
+    }
+
+    private void saveActive(Long lessonId, Active active) {
+        if (active != null && (active.preTeste() != null || active.recordacao() != null)) {
+            activityService.replace(lessonId, active.pretest(), active.recall());
+        }
     }
 
     /**
      * Confere a didatica (edital coberto, explicacao simples e em texto em cada slide, siglas explicadas) e monta o
      * slide de abertura "O que o edital cobra" e o de glossario.
      */
-    private static String didactic(String conteudo, String topicoEdital, Didactics didactics) {
+    private static String didactic(String conteudo, String topicoEdital, Didactics didactics,
+                                   com.pdf2questao.aula.LessonFormat format) {
         if (didactics == null || conteudo == null || !com.pdf2questao.aula.LessonSlides.isSlides(conteudo)) {
             return conteudo;   // sem slides, requireSlides recusa adiante com a mensagem certa
         }
-        com.pdf2questao.aula.LessonDidactics.check(conteudo, topicoEdital, didactics.coverage(), didactics.terms());
+        com.pdf2questao.aula.LessonDidactics.check(conteudo, topicoEdital, didactics.coverage(), didactics.terms(),
+                format);
         return com.pdf2questao.aula.LessonDidactics.roadmapSlide(conteudo, topicoEdital, didactics.coverage())
                 + conteudo + com.pdf2questao.aula.LessonDidactics.glossarySlide(didactics.terms());
     }
@@ -387,10 +513,25 @@ public class LessonMcpTools {
             @McpToolParam(description = "Ids dos trechos literais (registrar_trecho), como em criar_aula.")
             List<Long> trechos,
             @McpToolParam(description = COVERAGE_PARAM) List<EditalItem> coberturaEdital,
-            @McpToolParam(description = GLOSSARY_PARAM, required = false) List<Term> glossario) {
+            @McpToolParam(description = GLOSSARY_PARAM, required = false) List<Term> glossario,
+            @McpToolParam(description = "Novo pré-teste (substitui o anterior e as respostas dele; vazio = mantém). "
+                    + "Aula que ainda não tem pré-teste: envie. " + PRETEST_PARAM, required = false)
+            List<PretestQuestion> preTeste,
+            @McpToolParam(description = "Nova recordação guiada (substitui a anterior; vazio = mantém). Aula que "
+                    + "ainda não tem: envie. " + RECALL_PARAM, required = false) List<RecallQuestion> recordacao) {
         return rewriteLesson(aulaId, titulo, conteudo, fontes, naoConfirmado, tentativas, perguntasDaAula,
                 estiloDaBanca, referencias, formato, errosRetomados, trechos, true,
-                new Didactics(coberturaEdital, glossario));
+                new Didactics(coberturaEdital, glossario), new Active(preTeste, recordacao, false));
+    }
+
+    /** Sem pre-teste nem recordacao (chamadas antigas e testes). */
+    public LessonCreated rewriteLesson(Long aulaId, String titulo, String conteudo, String fontes, String naoConfirmado,
+                                       String tentativas, List<QuizItem> perguntasDaAula, String estiloDaBanca,
+                                       String referencias, String formato, List<Long> errosRetomados,
+                                       List<Long> trechos, List<EditalItem> coberturaEdital, List<Term> glossario) {
+        return rewriteLesson(aulaId, titulo, conteudo, fontes, naoConfirmado, tentativas, perguntasDaAula,
+                estiloDaBanca, referencias, formato, errosRetomados, trechos, true,
+                new Didactics(coberturaEdital, glossario), null);
     }
 
     /** Sem cobertura do edital nem glossario (chamadas antigas e testes). */
@@ -399,7 +540,7 @@ public class LessonMcpTools {
                                        String referencias, String formato, List<Long> errosRetomados,
                                        List<Long> trechos) {
         return rewriteLesson(aulaId, titulo, conteudo, fontes, naoConfirmado, tentativas, perguntasDaAula,
-                estiloDaBanca, referencias, formato, errosRetomados, trechos, true, null);
+                estiloDaBanca, referencias, formato, errosRetomados, trechos, true, null, null);
     }
 
     /** Sem trechos (chamadas antigas e testes). */
@@ -407,20 +548,27 @@ public class LessonMcpTools {
                                        String tentativas, List<QuizItem> perguntasDaAula, String estiloDaBanca,
                                        String referencias, String formato, List<Long> errosRetomados) {
         return rewriteLesson(aulaId, titulo, conteudo, fontes, naoConfirmado, tentativas, perguntasDaAula,
-                estiloDaBanca, referencias, formato, errosRetomados, null, false, null);
+                estiloDaBanca, referencias, formato, errosRetomados, null, false, null, null);
     }
 
     private LessonCreated rewriteLesson(Long aulaId, String titulo, String conteudo, String fontes, String naoConfirmado,
                                         String tentativas, List<QuizItem> perguntasDaAula, String estiloDaBanca,
                                         String referencias, String formato, List<Long> errosRetomados,
-                                        List<Long> trechos, boolean requireExcerpts, Didactics didactics) {
+                                        List<Long> trechos, boolean requireExcerpts, Didactics didactics,
+                                        Active active) {
         List<com.pdf2questao.aula.SourceExcerpt> excerpts = checkExcerpts(conteudo, trechos, naoConfirmado,
                 requireExcerpts);
-        String topic = didactics == null ? null : lessonService.find(aulaId).getEditalTopic();
-        String content = withSources(didactic(conteudo, topic, didactics), fontes, naoConfirmado, tentativas, excerpts);
+        // Fixacao nova: confere contra ela; fixacao mantida: o servico confere contra a gravada ao salvar.
+        checkActive(active, perguntasDaAula);
+        Lesson current = didactics == null ? null : lessonService.find(aulaId);
+        String topic = current == null ? null : current.getEditalTopic();
+        var format = current == null ? null : formatService.forTask(current.getTaskId());
+        String content = withSources(didactic(conteudo, topic, didactics, format), fontes, naoConfirmado, tentativas,
+                excerpts);
         Lesson lesson = lessonService.rewriteWithFixation(aulaId, titulo, content, toNew(perguntasDaAula), formato,
                 estiloDaBanca, referencias, errosRetomados);
         lessonService.linkExcerpts(lesson.getId(), trechos);
+        saveActive(lesson.getId(), active);
         return lessonCreated(lesson);
     }
 
@@ -458,7 +606,8 @@ public class LessonMcpTools {
         return new LessonCreated(lesson.getId(), lesson.getTitle(), mcpConcurso.name(lesson.getConcursoId()),
                 com.pdf2questao.aula.LessonSlides.parse(lesson.getContent()).size(),
                 fixation == null ? 0 : lessonService.questions(fixation.getId()).size(),
-                baseUrl + "/aulas/" + lesson.getId());
+                baseUrl + "/aulas/" + lesson.getId(), activityService.pretest(lesson.getId()).size(),
+                activityService.recall(lesson.getId()).size());
     }
 
     /** Valida as fontes e as anexa ao fim (em aula de slides, como o ultimo slide). */
@@ -689,7 +838,11 @@ public class LessonMcpTools {
 
     @McpTool(name = "criar_quiz",
             description = "Cria um quiz novo: de uma aula (aulaId; uma aula pode ter vários quizzes) ou avulso "
-                    + "(disciplina/tópico). Nível: basico, intermediario, avancado ou prova (padrão: prova). No nível prova, "
+                    + "(disciplina/tópico). PERGUNTA AUTOSSUFICIENTE: cada enunciado traz TODOS os dados de que "
+                    + "precisa (a tabela inteira em linhas \"| a | b |\", que a tela desenha como tabela; as medidas, "
+                    + "fórmulas e valores; como a matriz ou o relatório está montado). Nunca escreva \"a mesma tabela\", "
+                    + "\"a mesma matriz\" ou \"a medida anterior\": o aluno vê uma pergunta por vez. "
+                    + "Nível: basico, intermediario, avancado ou prova (padrão: prova). No nível prova, "
                     + "pesquise antes como a banca cobra o tópico, PRIMEIRO nas questões reais importadas no sistema "
                     + "(exemplos_da_banca com disciplina e assunto) e só depois na internet; descreva em estiloDaBanca "
                     + "o que observou e liste em referencias as questões reais lidas (mínimo 2); cada pergunta segue "
@@ -913,6 +1066,38 @@ public class LessonMcpTools {
 
     public record LessonSummary(Long aulaId, String titulo, String disciplina, String topicoEdital, LocalDate criadaEm,
                                 List<QuizSummary> quizzes, String conteudo, String link) {
+    }
+
+    @McpTool(name = "completar_aula_ativa",
+            description = "Põe (ou troca) o pré-teste e a recordação guiada numa aula já criada, sem reescrever o "
+                    + "conteúdo: use nas aulas antigas, que ainda não têm, ou para trocar só essas partes. Leia a aula "
+                    + "antes (listar_aulas com aulaId). Trocar apaga as respostas anteriores daquela parte.",
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true, idempotentHint = false))
+    public LessonCreated completeActiveLesson(
+            @McpToolParam(description = "Id da aula.") Long aulaId,
+            @McpToolParam(description = "Pré-teste (vazio = mantém). " + PRETEST_PARAM, required = false)
+            List<PretestQuestion> preTeste,
+            @McpToolParam(description = "Recordação guiada (vazio = mantém). " + RECALL_PARAM, required = false)
+            List<RecallQuestion> recordacao) {
+        if ((preTeste == null || preTeste.isEmpty()) && (recordacao == null || recordacao.isEmpty())) {
+            throw new IllegalArgumentException("Envie 'preTeste', 'recordacao' ou os dois.");
+        }
+        Active active = new Active(preTeste == null || preTeste.isEmpty() ? null : preTeste,
+                recordacao == null || recordacao.isEmpty() ? null : recordacao, false);
+        activityService.replace(aulaId, active.pretest(), active.recall());
+        return lessonCreated(lessonService.find(aulaId));
+    }
+
+    @McpTool(name = "resultado_aula_ativa",
+            description = "O que o usuário fez no pré-teste (o que já sabia ANTES de estudar) e na recordação guiada "
+                    + "(o que conseguiu explicar de memória no fim, com a resposta escrita e a autoavaliação: "
+                    + "completo, parcial ou fraco). Não entra no desempenho: serve para você ver o que não fixou. "
+                    + "Depois da aula, compare cada resposta com os pontos-chave, aponte em poucas linhas o que faltou "
+                    + "ou saiu errado e transforme as lacunas em flashcards (criar_flashcards) ou reforço.",
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false))
+    public com.pdf2questao.aula.LessonActivityService.Summary activeLessonResult(
+            @McpToolParam(description = "Id da aula.") Long aulaId) {
+        return activityService.summary(aulaId);
     }
 
     @McpTool(name = "listar_aulas",

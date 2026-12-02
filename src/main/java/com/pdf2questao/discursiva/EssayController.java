@@ -22,9 +22,14 @@ public class EssayController {
     static final int CHARS_PER_LINE = 70;
 
     private final EssayService essayService;
+    private final com.pdf2questao.study.StudyTaskRepository taskRepository;
+    private final com.pdf2questao.aula.TodayFlowService flowService;
 
-    public EssayController(EssayService essayService) {
+    public EssayController(EssayService essayService, com.pdf2questao.study.StudyTaskRepository taskRepository,
+                           com.pdf2questao.aula.TodayFlowService flowService) {
         this.essayService = essayService;
+        this.taskRepository = taskRepository;
+        this.flowService = flowService;
     }
 
     @GetMapping("/discursivas")
@@ -39,7 +44,12 @@ public class EssayController {
         model.addAttribute("essay", essay);
         model.addAttribute("charsPerLine", CHARS_PER_LINE);
         model.addAttribute("usedLines", EssayService.lines(essay.getText(), CHARS_PER_LINE));
+        model.addAttribute("promptHtml", EssayPromptView.toHtml(essay.getPrompt()));
         model.addAttribute("feedbackHtml", SimpleMarkdown.toHtml(essay.getFeedback()));
+        // Tarefa do cronograma: depois de escrever no caderno, concluir e seguir para a proxima da fila.
+        var task = essay.getTaskId() == null ? null : taskRepository.findById(essay.getTaskId()).orElse(null);
+        model.addAttribute("task", task);
+        model.addAttribute("next", task == null ? null : flowService.next(java.time.LocalDate.now(), task.getId()));
         return "discursiva";
     }
 

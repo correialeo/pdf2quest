@@ -17,14 +17,15 @@ import java.util.Map;
 @Service
 public class TodayFlowService {
 
-    /** Um passo da tarefa. kind = aula | quiz | concluir | revisao. link nulo = acao no proprio cartao. */
+    /** Um passo da tarefa. kind = aula | quiz | discursiva | concluir | revisao. link nulo = acao no proprio cartao. */
     public record Step(String kind, Long id, String title, String label, String detail, String link, boolean done) {
     }
 
     /** A tarefa com seus passos e o proximo a fazer ({@code action}). */
     public record Flow(StudyTask task, List<Step> steps, Step action) {
         public boolean hasLinked() {
-            return steps.stream().anyMatch(s -> s.kind().equals("aula") || s.kind().equals("quiz"));
+            return steps.stream().anyMatch(s -> s.kind().equals("aula") || s.kind().equals("quiz")
+                    || s.kind().equals("discursiva"));
         }
 
         /** Link do proximo passo; sem aula/quiz, o cartao da tarefa na tela Hoje. */
@@ -70,9 +71,11 @@ public class TodayFlowService {
     private final LessonRepository lessonRepository;
     private final QuizRepository quizRepository;
     private final StudyTaskService taskService;
+    private final com.pdf2questao.discursiva.EssayRepository essayRepository;
 
     public TodayFlowService(LessonService lessons, LessonRepository lessonRepository, QuizRepository quizRepository,
-                            StudyTaskService taskService) {
+                            StudyTaskService taskService, com.pdf2questao.discursiva.EssayRepository essayRepository) {
+        this.essayRepository = essayRepository;
         this.lessons = lessons;
         this.lessonRepository = lessonRepository;
         this.quizRepository = quizRepository;
@@ -136,14 +139,19 @@ public class TodayFlowService {
         for (Quiz q : quizRepository.findByTaskIdInOrderByCreatedAt(ids)) {
             quizzesBy.computeIfAbsent(q.getTaskId(), k -> new ArrayList<>()).add(q);
         }
+        Map<Long, List<com.pdf2questao.discursiva.Essay>> essaysBy = new LinkedHashMap<>();
+        for (var e : essayRepository.findByTaskIdInOrderByCreatedAt(ids)) {
+            essaysBy.computeIfAbsent(e.getTaskId(), k -> new ArrayList<>()).add(e);
+        }
         for (StudyTask t : tasks) {
             out.put(t.getId(), build(t, lessonsBy.getOrDefault(t.getId(), List.of()),
-                    quizzesBy.getOrDefault(t.getId(), List.of())));
+                    quizzesBy.getOrDefault(t.getId(), List.of()), essaysBy.getOrDefault(t.getId(), List.of())));
         }
         return out;
     }
 
-    private Flow build(StudyTask task, List<Lesson> taskLessons, List<Quiz> taskQuizzes) {
+    private Flow build(StudyTask task, List<Lesson> taskLessons, List<Quiz> taskQuizzes,
+                       List<com.pdf2questao.discursiva.Essay> essays) {
         List<Step> steps = new ArrayList<>();
         List<Long> seenQuizzes = new ArrayList<>();
         for (Lesson lesson : taskLessons) {
@@ -170,6 +178,15 @@ public class TodayFlowService {
                 steps.add(quizStep(q));
             }
         }
+        // Discursiva: feita a mao no caderno; o passo abre o enunciado e so fica feito com a tarefa concluida (ou
+        // corrigida), entao o botao da tarefa e "Ver enunciado" ate la.
+        for (var e : essays) {
+            boolean done = task.isDone() || e.isCorrected();
+            String detail = e.isCorrected() ? "nota " + num(e.getScore()) + (e.getMaxScore() == null ? "" : "/" + num(e.getMaxScore()))
+                    : e.getMaxLines() == null ? null : "até " + e.getMaxLines() + " linhas";
+            steps.add(new Step("discursiva", e.getId(), e.getTitle(), done ? "Rever enunciado" : "Ver enunciado", detail,
+                    "/discursivas/" + e.getId(), done));
+        }
         Step action;
         if (task.isReview()) {
             // Revisao com quizzes ligados: o botao abre o proximo quiz pendente. Sem quiz (ou todos feitos), o
@@ -188,6 +205,10 @@ public class TodayFlowService {
                     .orElse(new Step("concluir", null, task.getTitle(), "Concluir", null, null, task.isDone()));
         }
         return new Flow(task, steps, action);
+    }
+
+    private static String num(Double d) {
+        return d == null ? "?" : d % 1 == 0 ? String.valueOf(d.longValue()) : String.valueOf(d);
     }
 
     private Step quizStep(Quiz q) {

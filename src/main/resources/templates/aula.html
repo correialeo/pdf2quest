@@ -22,12 +22,19 @@
     <!-- Aula em slides: uma pagina por assunto, com questoes de fixacao no meio (respondidas aqui mesmo). -->
     <section class="lesson-deck" th:unless="${slides.isEmpty()}" th:attr="data-quiz=${fixation != null} ? ${fixation.id} : '',data-lesson=${lesson.id},data-datasets=${datasetsJson},data-exercises=${exerciseJson}">
         <nav class="lesson-deck-tabs" aria-label="Slides">
-            <button type="button" class="lesson-deck-tab" th:each="s, it : ${slides}" th:attr="data-slide=${it.index}"
-                    th:text="${s.title}"></button>
+            <button type="button" class="lesson-deck-tab" th:if="${!pretest.isEmpty()}"><i class="bi bi-lightning-charge me-1"></i>Pré-teste</button>
+            <th:block th:each="s, it : ${slides}">
+                <button type="button" class="lesson-deck-tab" th:if="${it.index == recallAt and !recall.isEmpty()}"><i class="bi bi-pencil me-1"></i>Recordação</button>
+                <button type="button" class="lesson-deck-tab" th:attr="data-slide=${it.index}" th:text="${s.title}"></button>
+            </th:block>
+            <button type="button" class="lesson-deck-tab" th:if="${recallAt == slides.size() and !recall.isEmpty()}"><i class="bi bi-pencil me-1"></i>Recordação</button>
         </nav>
-        <article class="card p-4 rich-text lesson-content lesson-slide" th:each="s, it : ${slides}"
-                 th:attr="data-slide=${it.index},id=${s.concept != null} ? 'c-' + ${s.concept} : null" th:hidden="${it.index > 0}">
-            <div class="small text-muted mb-1" th:text="'Slide ' + ${it.count} + ' de ' + ${slides.size()}"></div>
+        <th:block th:if="${!pretest.isEmpty()}"><article th:replace="~{fragments/aula-ativa :: pretestSlide(${pretest})}"></article></th:block>
+        <th:block th:each="s, it : ${slides}">
+        <th:block th:if="${it.index == recallAt and !recall.isEmpty()}"><article th:replace="~{fragments/aula-ativa :: recallSlide(${recall})}"></article></th:block>
+        <article class="card p-4 rich-text lesson-content lesson-slide"
+                 th:attr="data-slide=${it.index},id=${s.concept != null} ? 'c-' + ${s.concept} : null" th:hidden="${it.index > 0 or !pretest.isEmpty()}">
+            <div class="small text-muted mb-1 slide-counter" th:text="'Slide ' + ${it.count} + ' de ' + ${slides.size()}"></div>
             <h2 class="h3" th:text="${s.title}"></h2>
             <th:block th:each="p : ${s.parts}">
                 <div th:if="${p.html != null}" th:utext="${p.html}"></div>
@@ -48,6 +55,8 @@
                 </div>
             </th:block>
         </article>
+        </th:block>
+        <th:block th:if="${recallAt == slides.size() and !recall.isEmpty()}"><article th:replace="~{fragments/aula-ativa :: recallSlide(${recall})}"></article></th:block>
         <div class="d-flex justify-content-between align-items-center mt-2">
             <button type="button" class="btn btn-outline-secondary btn-sm" id="slidePrev"><i class="bi bi-arrow-left me-1"></i>Anterior</button>
             <span class="small text-muted" id="deckScore"></span>
@@ -327,5 +336,6 @@
         window.addEventListener('hashchange', openHash);
     })();
 </script>
+<script th:replace="~{fragments/aula-ativa :: script}"></script>
 </body>
 </html>

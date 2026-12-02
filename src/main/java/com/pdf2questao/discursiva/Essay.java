@@ -36,6 +36,16 @@ public class Essay {
     private Integer maxLines;
     private Double maxScore;
 
+    /** Padrao da banca observado nas discursivas reais (formato do caso, comandos, extensao, grade). */
+    @Lob
+    private String styleNotes;
+    /** Discursivas reais usadas de modelo (ids de {@link EssayReference}, separados por virgula). */
+    private String referenceIds;
+    /** Topicos do edital que o caso cobra (ids de edital_topic, separados por virgula). */
+    private String editalTopicIds;
+    /** Tarefa do cronograma a que a discursiva pertence. */
+    private Long taskId;
+
     @Lob
     private String text;
     /** Tempo escrevendo (com a pagina aberta e sem pausa), contado pelo navegador. */

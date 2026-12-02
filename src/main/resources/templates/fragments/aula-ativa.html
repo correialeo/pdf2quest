@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Pre-teste: slide 1, antes de estudar. Fora do desempenho (tabela propria, rota propria). -->
+<article th:fragment="pretestSlide(pretest)" class="card p-4 rich-text lesson-content lesson-slide lesson-pretest"
+         data-kind="pretest">
+    <div class="small text-muted mb-1 slide-counter"></div>
+    <h2 class="h3">Pré-teste</h2>
+    <div class="activity-intro">
+        <i class="bi bi-lightning-charge me-1"></i>Antes de estudar, tente responder. <strong>Errar aqui é esperado</strong>:
+        o esforço de procurar a resposta deixa a memória pronta para a explicação que vem a seguir.
+        Chute quando não souber. <span class="text-muted">Não conta no desempenho, no caderno de erros nem nas revisões.</span>
+    </div>
+    <div class="quiz-question pretest-question" th:each="q : ${pretest}"
+         th:attr="data-id=${q.id},data-correct=${q.answered()} ? ${q.correctAnswer} : '',data-selected=${q.answered()} ? ${q.selectedAnswer} : ''">
+        <div class="small text-muted mb-1"><i class="bi bi-question-circle me-1"></i>Questão <span th:text="${q.position}"></span> de <span th:text="${pretest.size()}"></span></div>
+        <div class="quiz-statement" th:utext="${@richText.html(q.statement)}"></div>
+        <div class="quiz-options">
+            <button type="button" class="quiz-option" th:each="alt : ${q.alternativeList()}" th:attr="data-letter=${alt.letra}">
+                <span class="alt-letter" th:text="${alt.letra}"></span>
+                <span class="quiz-option-body">
+                    <span th:utext="${@richText.html(alt.texto)}"></span>
+                    <span class="quiz-why" hidden th:text="${alt.explicacao}"></span>
+                </span>
+            </button>
+        </div>
+    </div>
+    <div class="activity-score small" id="pretestScore"></div>
+</article>
+
+<!-- Recordacao guiada: depois do ultimo slide de conteudo. Os pontos-chave so chegam depois de responder. -->
+<article th:fragment="recallSlide(recall)" class="card p-4 rich-text lesson-content lesson-slide lesson-recall"
+         data-kind="recall" hidden>
+    <div class="small text-muted mb-1 slide-counter"></div>
+    <h2 class="h3">Recordação guiada</h2>
+    <div class="activity-intro">
+        <i class="bi bi-pencil me-1"></i><strong>Sem voltar nos slides</strong>: responda com suas palavras o que conseguir
+        lembrar. Puxar da memória é o que fixa; reler não. Depois compare com os pontos-chave e diga como foi.
+    </div>
+    <div class="recall-item" th:each="p : ${recall}" th:attr="data-id=${p.id},data-rating=${p.selfRating}">
+        <label class="recall-prompt" th:for="'recall-' + ${p.id}">
+            <span class="recall-number" th:text="${p.position}"></span><span th:text="${p.prompt}"></span>
+        </label>
+        <textarea class="form-control recall-answer" rows="5" th:id="'recall-' + ${p.id}"
+                  placeholder="Escreva de memória: o quê, por quê, um exemplo…" th:text="${p.answer}"></textarea>
+        <div class="d-flex gap-2 align-items-center mt-2">
+            <button type="button" class="btn btn-primary btn-sm recall-save"
+                    th:text="${p.answered()} ? 'Salvar de novo' : 'Comparar com os pontos-chave'"></button>
+            <span class="small text-muted recall-status"></span>
+        </div>
+        <div class="recall-key" th:hidden="${!p.answered()}">
+            <div class="small text-muted mb-1"><i class="bi bi-key me-1"></i>Pontos-chave</div>
+            <div class="recall-key-text" th:text="${p.answered()} ? ${p.keyPoints} : ''"></div>
+            <div class="recall-rate mt-2">
+                <span class="small text-muted me-1">Como foi?</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-rating="completo">Lembrei tudo</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-rating="parcial">Parte</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-rating="fraco">Quase nada</button>
+            </div>
+        </div>
+    </div>
+</article>
+
+<!-- Comportamento das duas partes (depois do script do deck, que cuida da navegacao). -->
+<script th:fragment="script">
+    (function () {
+        const deck = document.querySelector('.lesson-deck');
+        if (!deck) return;
+        const lessonId = deck.dataset.lesson;
+        const slides = Array.from(deck.querySelectorAll('.lesson-slide'));
+        slides.forEach(function (s, k) {
+            const c = s.querySelector('.slide-counter');
+            if (c) { c.textContent = 'Slide ' + (k + 1) + ' de ' + slides.length; }
+        });
+        function post(path, body) {
+            return fetch('/aulas/' + lessonId + path, {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+            }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+        }
+
+        // ---- pre-teste
+        const pre = Array.from(deck.querySelectorAll('.pretest-question'));
+        function preScore() {
+            const el = document.getElementById('pretestScore');
+            if (!el) return;
+            const done = pre.filter(c => c.dataset.selected);
+            const right = done.filter(c => c.dataset.selected === c.dataset.correct).length;
+            el.textContent = done.length === 0 ? '' : done.length < pre.length
+                ? right + ' de ' + done.length + ' certas · ' + (pre.length - done.length) + ' faltando'
+                : 'Pré-teste: ' + right + ' de ' + pre.length + '. Agora siga para a aula: ela explica cada uma destas questões.';
+        }
+        function reveal(card) {
+            const selected = card.dataset.selected, correct = card.dataset.correct;
+            card.classList.add('is-answered');
+            card.querySelectorAll('.quiz-option').forEach(function (opt) {
+                const letter = opt.dataset.letter;
+                opt.classList.toggle('is-correct', letter === correct);
+                opt.classList.toggle('is-wrong', letter === selected && selected !== correct);
+                opt.classList.toggle('is-open', letter === selected || letter === correct);
+                opt.querySelector('.quiz-why').hidden = !opt.classList.contains('is-open');
+            });
+        }
+        pre.forEach(function (card) {
+            if (card.dataset.selected) { reveal(card); }
+            card.querySelectorAll('.quiz-option').forEach(function (opt) {
+                opt.addEventListener('click', function () {
+                    if (card.dataset.selected) {
+                        opt.classList.toggle('is-open');
+                        opt.querySelector('.quiz-why').hidden = !opt.classList.contains('is-open');
+                        return;
+                    }
+                    if (card.dataset.sending) return;
+                    card.dataset.sending = '1';
+                    post('/preteste', {questionId: Number(card.dataset.id), selected: opt.dataset.letter})
+                        .then(function (res) {
+                            card.dataset.selected = opt.dataset.letter;
+                            card.dataset.correct = res.correctAnswer;
+                            reveal(card);
+                            preScore();
+                        })
+                        .catch(() => window.p2qToast('Não foi possível salvar a resposta. Tente de novo.', 'danger'))
+                        .finally(() => { delete card.dataset.sending; });
+                });
+            });
+        });
+        preScore();
+
+        // ---- recordacao guiada
+        deck.querySelectorAll('.recall-item').forEach(function (item) {
+            const id = Number(item.dataset.id);
+            const area = item.querySelector('.recall-answer');
+            const save = item.querySelector('.recall-save');
+            const status = item.querySelector('.recall-status');
+            const key = item.querySelector('.recall-key');
+            const draftKey = 'recall-draft-' + id;
+            // Rascunho local enquanto digita (sobrevive a recarregar a pagina antes de salvar).
+            try { if (!area.value && localStorage.getItem(draftKey)) { area.value = localStorage.getItem(draftKey); } } catch (e) { }
+            area.addEventListener('input', function () { try { localStorage.setItem(draftKey, area.value); } catch (e) { } });
+            function markRating(r) {
+                item.querySelectorAll('.recall-rate button').forEach(b => b.classList.toggle('active', b.dataset.rating === r));
+            }
+            markRating(item.dataset.rating);
+            save.addEventListener('click', function () {
+                if (!area.value.trim()) {
+                    status.textContent = 'Escreva o que lembrar antes de ver os pontos-chave (mesmo que pouco).';
+                    area.focus();
+                    return;
+                }
+                save.disabled = true;
+                post('/recordacao', {promptId: id, answer: area.value}).then(function (res) {
+                    item.querySelector('.recall-key-text').textContent = res.keyPoints;
+                    key.hidden = false;
+                    save.textContent = 'Salvar de novo';
+                    status.textContent = 'Salvo. Compare: o que faltou na sua resposta?';
+                    try { localStorage.removeItem(draftKey); } catch (e) { }
+                }).catch(() => window.p2qToast('Não foi possível salvar. Tente de novo.', 'danger'))
+                  .finally(() => { save.disabled = false; });
+            });
+            item.querySelectorAll('.recall-rate button').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    post('/recordacao/avaliar', {promptId: id, rating: b.dataset.rating}).then(function (res) {
+                        item.dataset.rating = res.rating;
+                        markRating(res.rating);
+                    }).catch(() => window.p2qToast('Não foi possível salvar a avaliação.', 'danger'));
+                });
+            });
+        });
+    })();
+</script>
+</body>
+</html>

@@ -52,8 +52,8 @@
         th:classappend="${s.done} ? 'is-done' : (${s == f.action} ? 'is-next' : '')"
         th:attr="aria-current=${currentKind == s.kind and currentId == s.id} ? 'step' : null">
         <a th:href="${s.link}" th:title="${s.title}">
-            <i class="bi" th:classappend="${s.done} ? 'bi-check-circle-fill' : (${s.kind == 'aula'} ? 'bi-easel' : 'bi-ui-checks')"></i>
-            <span th:text="${s.kind == 'aula'} ? 'Aula' : 'Quiz'"></span><span class="flow-step-detail"
+            <i class="bi" th:classappend="${s.done} ? 'bi-check-circle-fill' : (${s.kind == 'aula'} ? 'bi-easel' : (${s.kind == 'discursiva'} ? 'bi-pencil-square' : 'bi-ui-checks'))"></i>
+            <span th:text="${s.kind == 'aula'} ? 'Aula' : (${s.kind == 'discursiva'} ? 'Discursiva' : 'Quiz')"></span><span class="flow-step-detail"
                   th:if="${s.detail != null}" th:text="' · ' + ${#strings.replace(s.detail, 'em andamento · ', '')}"></span></a>
     </li>
     <li th:classappend="${f.task.done} ? 'is-done' : (${f.action.kind == 'concluir'} ? 'is-next' : '')">
@@ -67,7 +67,7 @@
        th:attr="data-lesson=${f.action.kind == 'aula'} ? ${f.action.id} : null,
                 data-after-link=${f.action.kind == 'aula' and f.pendingQuiz() != null} ? ${f.pendingQuiz().link} : null,
                 data-after-label=${f.action.kind == 'aula' and f.pendingQuiz() != null} ? ${f.pendingQuiz().label} : null">
-        <i class="bi me-1" th:classappend="${f.action.kind == 'aula'} ? 'bi-easel' : 'bi-ui-checks'"></i><span th:text="${f.action.label}"></span></a>
+        <i class="bi me-1" th:classappend="${f.action.kind == 'aula'} ? 'bi-easel' : (${f.action.kind == 'discursiva'} ? 'bi-file-earmark-text' : 'bi-ui-checks')"></i><span th:text="${f.action.label}"></span></a>
     <th:block th:if="${f.action.kind == 'concluir' and !f.task.done}"><form th:replace="~{fragments/estudos :: taskDoneButton(${f.task})}"></form></th:block>
 </th:block>
 

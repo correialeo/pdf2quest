@@ -60,13 +60,17 @@ public class StudyMcpTools {
     private final LessonService lessonService;
     private final McpConcurso mcpConcurso;
     private final String baseUrl;
+    private final com.pdf2questao.aula.LessonFormatService formatService;
 
     public StudyMcpTools(DashboardService dashboardService, AttemptRepository attemptRepository,
                          QuestionRepository questionRepository, PassageRepository passageRepository,
                          StructuredImportService importService, StudySessionService sessionService,
                          StudyTaskService taskService, SpacedRepetitionService spacedRepetition,
                          DaySummaryService daySummaryService, StudyPageService pageService,
-                         LessonService lessonService, McpConcurso mcpConcurso, @Value("${server.port:8080}") int port) {
+                         LessonService lessonService, McpConcurso mcpConcurso,
+                         com.pdf2questao.aula.LessonFormatService formatService,
+                         @Value("${server.port:8080}") int port) {
+        this.formatService = formatService;
         this.mcpConcurso = mcpConcurso;
         this.dashboardService = dashboardService;
         this.attemptRepository = attemptRepository;
@@ -255,13 +259,15 @@ public class StudyMcpTools {
 
     public record TaskView(Long id, String titulo, String disciplina, LocalDate dia, boolean atrasada,
                            Integer minutosPlanejados, String descricao, String concurso, String cronograma,
-                           String link, List<LessonService.Linked> aulasEQuizzes) {
+                           String link, List<LessonService.Linked> aulasEQuizzes,
+                           com.pdf2questao.aula.LessonFormat formatoAula) {
     }
 
     @McpTool(name = "tarefas_de_hoje",
             description = "Tarefas do cronograma do concurso para hoje e as atrasadas ainda abertas (sem a tarefa de "
                     + "revisão; para ela use revisoes_de_hoje). Ex.: \"monte as aulas de hoje do concurso X\" = esta "
-                    + "ferramenta com concurso=X e, para cada tarefa, criar_aula com tarefaId.",
+                    + "ferramenta com concurso=X e, para cada tarefa, criar_aula com tarefaId. Cada tarefa traz "
+                    + "formatoAula (objetiva ou completa, teto de caracteres e como escrever): siga-o na aula.",
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false))
     public List<TaskView> todayTasks(
             @McpToolParam(description = McpConcurso.PARAM, required = false) String concurso,
@@ -289,7 +295,8 @@ public class StudyMcpTools {
                         baseUrl + "/estudos/cronograma/" + t.getId() + "/editar",
                         linked.getOrDefault(t.getId(), List.of()).stream()
                                 .map(l -> new LessonService.Linked(l.tipo(), l.id(), l.titulo(), l.andamento(),
-                                        l.concluido(), baseUrl + l.link())).toList()))
+                                        l.concluido(), baseUrl + l.link())).toList(),
+                        formatService.forTask(t)))
                 .toList();
     }
 
