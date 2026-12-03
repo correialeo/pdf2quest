@@ -67,7 +67,8 @@
          Depois de responder, clicar nas outras mostra a explicacao delas. -->
     <div class="card p-4 mb-3 quiz-question" th:each="q : ${questions}" th:attr="data-id=${q.id},data-topic=${q.topic},data-concepts=${q.concepts},data-correct=${answers[q.id] != null} ? ${q.correctAnswer} : '',data-selected=${answers[q.id] != null} ? ${answers[q.id].selectedAnswer} : '',data-answer=${q.correctAnswer}">
         <div class="d-flex align-items-center gap-2 mb-1">
-            <span class="small text-muted" th:text="${q.position} + ' de ' + ${questions.size()} + (${q.topic != null} ? ' · ' + ${q.topic} : '')"></span>
+            <!-- O topico entrega a resposta (ex.: "chave-valor e TTL"): so aparece depois de responder. -->
+            <span class="small text-muted" th:text="${q.position} + ' de ' + ${questions.size()} + (${q.topic != null and answers[q.id] != null} ? ' · ' + ${q.topic} : '')"></span>
             <button type="button" class="btn-copy" data-copy="question" title="Copiar questão" aria-label="Copiar questão"><i class="bi bi-clipboard"></i></button>
         </div>
         <div class="quiz-statement" th:utext="${@richText.html(q.statement)}"></div>
